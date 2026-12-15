@@ -54,8 +54,14 @@ until curl -sf -o /dev/null "http://127.0.0.1:${PORT}/"; do
 done
 echo "OK: instance is up"
 
+# Created and checked through localhost, not 127.0.0.1. plone.app.theming's
+# hostnameBlacklist defaults to 127.0.0.1 and switches Diazo OFF for it, so a
+# request made to 127.0.0.1 is served unthemed even with barceloneta installed:
+# measured [V 2026-12-15] on the 5.1 image, 16408 bytes with no theme link for
+# Host 127.0.0.1, and the themed page for localhost. The gate must fetch what a
+# visitor's browser fetches.
 SITE_TITLE="${SITE_TITLE:-Plone demo}" \
-    create-plone-site.sh "http://127.0.0.1:${PORT}" \
+    create-plone-site.sh "http://localhost:${PORT}" \
     "${SITE_ID}" "${ADMIN_USER}" "${ADMIN_PASSWORD}"
 
 # Clean shutdown, then verify it: copying a FileStorage out from under a live
