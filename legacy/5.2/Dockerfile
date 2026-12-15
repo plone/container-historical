@@ -39,6 +39,8 @@ ARG WHEEL_VERSION=0.38.4
 # ---------------------------------------------------------------------------
 FROM ${PYTHON_BASE} AS build
 ARG PLONE_VERSION
+# Optional hotfix add-on, <name>==<version>; see build-plone-release.sh.
+ARG HOTFIX=""
 ARG PIP_VERSION
 ARG SETUPTOOLS_VERSION
 ARG ZC_BUILDOUT_VERSION

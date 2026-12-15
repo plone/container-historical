@@ -41,6 +41,11 @@ on:
         required: false
         type: string
         default: ""
+      hotfix:
+        description: Hotfix add-on for every series given, <name>==<version>, e.g. Products.PloneHotfix20261215==1.0. Required for a four-part version such as 4.3.19.1, which is built from 4.3.19.
+        required: false
+        type: string
+        default: ""
       force:
         description: Build and publish even a version listed as official. Overwrites official copies; leave unset unless that is intended.
         required: false
@@ -74,6 +79,7 @@ jobs:
         id: plan
         env:
           FORCE: ${{ inputs.force && '1' || '0' }}
+          HOTFIX: ${{ inputs.hotfix }}
           REQUESTS: |
             4.3 ${{ inputs.plone_43 }}
             5.0 ${{ inputs.plone_50 }}
@@ -82,6 +88,11 @@ jobs:
         run: |
           set -eu
           matrix='[]'
+          if [ -n "${HOTFIX}" ] && ! printf '%s' "${HOTFIX}" |
+              grep -qE '^[A-Za-z0-9_.-]+==[0-9][A-Za-z0-9.]*$'; then
+            echo "::error::hotfix is not <name>==<version>: ${HOTFIX}"
+            exit 1
+          fi
           while read -r series full; do
             if [ -z "${full:-}" ]; then
               echo "skipping ${series}: no version given"
@@ -92,6 +103,11 @@ jobs:
                 5.2) extra="5 latest" ;;
                 *) extra="" ;;
             esac
+            if printf '%s' "${full}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' &&
+                [ -z "${HOTFIX}" ]; then
+              echo "::error::${full} is a hotfix build: give the hotfix input too."
+              exit 1
+            fi
             sh legacy/shared/release-guard.sh "${series}" "${full}" "${FORCE}"
             matrix=$(printf '%s' "${matrix}" | jq -c \
                 --arg s "${series}" --arg f "${full}" --arg e "${extra}" \
@@ -117,4 +133,5 @@ jobs:
       full: ${{ matrix.full }}
       publish: true
       extra_tags: ${{ matrix.extra }}
+      hotfix: ${{ inputs.hotfix }}
     secrets: inherit

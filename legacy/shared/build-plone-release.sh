@@ -17,6 +17,11 @@
 # Dockerfile before this runs, pinned as the official image pinned it. This
 # script owns everything from the buildout.cfg onwards.
 #
+# HOTFIX (environment, from the Dockerfile's build argument) optionally names
+# one hotfix add-on as <name>==<version>, e.g.
+# Products.PloneHotfix20261215==1.0. It is added to the instance eggs and
+# pinned, on top of the release's own versions.cfg. Empty means none.
+#
 # The eggs come from PyPI and dist.plone.org at build time, so the build stage
 # needs network access. The interpreter has ssl (see the Dockerfile), so those
 # connections are verified.
@@ -71,6 +76,19 @@ if [ -n "${PINNED_PROXY}" ]; then
     pip install --no-cache-dir "zope.proxy==${PINNED_PROXY}"
 fi
 
+HOTFIX="${HOTFIX:-}"
+if [ -n "${HOTFIX}" ]; then
+    # Interpolated into the buildout file: accept only <name>==<version>.
+    if ! printf '%s' "${HOTFIX}" |
+        grep -qE '^[A-Za-z0-9_.-]+==[0-9][A-Za-z0-9.]*$'; then
+        echo "FATAL: HOTFIX is not <name>==<version>: ${HOTFIX}" >&2
+        exit 1
+    fi
+    HOTFIX_NAME="${HOTFIX%%==*}"
+    HOTFIX_VERSION="${HOTFIX#*==}"
+    echo "hotfix: ${HOTFIX_NAME} ${HOTFIX_VERSION}"
+fi
+
 INSTANCE="${HOME_DIR}/instance"
 mkdir -p "${INSTANCE}" "${HOME_DIR}/buildout-cache/eggs" \
     "${HOME_DIR}/buildout-cache/downloads"
@@ -80,6 +98,13 @@ sed -e "s|@PLONE_VERSION@|${VERSION}|g" \
     -e "s|@SETUPTOOLS@|${SETUPTOOLS_PIN}|g" \
     -e "s|@ZC_BUILDOUT@|${ZC_BUILDOUT_PIN}|g" \
     "${TEMPLATE}" >"${INSTANCE}/buildout.cfg"
+if [ -n "${HOTFIX}" ]; then
+    sed -i -e "s|@HOTFIX_EGG@|${HOTFIX_NAME}|" \
+        -e "s|@HOTFIX_PIN@|${HOTFIX_NAME} = ${HOTFIX_VERSION}|" \
+        "${INSTANCE}/buildout.cfg"
+else
+    sed -i -e '/@HOTFIX_/d' "${INSTANCE}/buildout.cfg"
+fi
 
 # No placeholder may reach the generated buildout: buildout would read it as a
 # literal value.
@@ -104,6 +129,13 @@ fi
 test -x bin/instance
 test -x bin/zopepy
 test -f parts/instance/etc/zope.conf
+# The hotfix must be on the instance's path, or the image ships unpatched.
+if [ -n "${HOTFIX}" ]; then
+    grep -qF "${HOTFIX_NAME}-${HOTFIX_VERSION}" bin/instance || {
+        echo "FATAL: ${HOTFIX} is not on the instance path" >&2
+        exit 1
+    }
+fi
 
 # --- point the instance's state at /data ------------------------------------
 # The whole of var/ is the volume, as in build-plone-buildout.sh: the

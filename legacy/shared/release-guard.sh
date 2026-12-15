@@ -46,7 +46,7 @@ case "${SERIES}" in
 esac
 
 REST="${FULL#"${SERIES}".}"
-if [ "${REST}" = "${FULL}" ] || ! printf '%s' "${REST}" | grep -qE '^[0-9]+$'; then
+if [ "${REST}" = "${FULL}" ] || ! printf '%s' "${REST}" | grep -qE '^[0-9]+(\.[0-9]+)?$'; then
     refuse "${FULL} is not a point release of ${SERIES}"
 fi
 
@@ -76,7 +76,9 @@ if [ -n "${official}" ]; then
     echo "WARNING: ${FULL} is an official release (${official}); force=1 lets this through" >&2
 fi
 
-RELEASE_URL="https://dist.plone.org/release/${FULL}"
+# A hotfix build (4.3.19.1) is built from its base release's versions.cfg.
+BASE="$(printf '%s' "${FULL}" | cut -d. -f1-3)"
+RELEASE_URL="https://dist.plone.org/release/${BASE}"
 if ! curl -fsSL --retry 3 --retry-delay 5 -o /dev/null "${RELEASE_URL}/versions.cfg"; then
     refuse "no versions.cfg at ${RELEASE_URL}/versions.cfg"
 fi

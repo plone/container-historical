@@ -23,6 +23,11 @@ on:
         description: Push the tags to GHCR, and to Docker Hub when its credentials are set.
         required: true
         type: boolean
+      hotfix:
+        description: Hotfix add-on, <name>==<version>. The build then reads the versions.cfg of the first three parts of the full version.
+        required: false
+        type: string
+        default: ""
       extra_tags:
         description: Plain tags to add for the full version, space separated, e.g. "5 latest".
         required: false
@@ -56,13 +61,19 @@ jobs:
         id: ver
         env:
           REQUESTED: ${{ inputs.full }}
+          HOTFIX: ${{ inputs.hotfix }}
         run: |
           FULL=$(sed -n "s/^FULL_VERSION_${SERIES} := //p" legacy/Makefile)
           test -n "${FULL}"
           if [ -n "${REQUESTED}" ]; then
             FULL="${REQUESTED}"
           fi
+          BASE="${FULL}"
+          if [ -n "${HOTFIX}" ]; then
+            BASE=$(printf '%s' "${FULL}" | cut -d. -f1-3)
+          fi
           echo "full=${FULL}" >> "${GITHUB_OUTPUT}"
+          echo "base=${BASE}" >> "${GITHUB_OUTPUT}"
           echo "building ${SERIES} as ${FULL}"
 
       # PLONE_VERSION is the Dockerfiles' build input. For the series that
@@ -76,7 +87,8 @@ jobs:
           platforms: linux/amd64
           load: true
           build-args: |
-            PLONE_VERSION=${{ steps.ver.outputs.full }}
+            PLONE_VERSION=${{ steps.ver.outputs.base }}
+            HOTFIX=${{ inputs.hotfix }}
           tags: |
             plone-legacy:${{ steps.ver.outputs.full }}
             plone-legacy:${{ inputs.series }}
