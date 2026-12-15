@@ -106,6 +106,19 @@ Each publishes `<full>`, `<series>`, `<full>-demo` and `<series>-demo`, and
 also `4` for 4.3, `5` and `latest` for 5.2. The python-suffixed tags are not
 published for these images.
 
+**Hotfix builds.** When a security fix ships as a hotfix add-on instead of a
+point release, give a four-part version and the `hotfix` input:
+
+    gh workflow run legacy-release.yml --repo plone/container-historical \
+        --ref main -f plone_52=5.2.14.1 \
+        -f hotfix=Products.PloneHotfix20261215==1.0
+
+`5.2.14.1` is built from the 5.2.14 `versions.cfg`, with the hotfix added to
+the instance eggs and pinned; the build fails if the hotfix does not reach the
+instance path. The official `5.2.14` tags are left alone, and the series tags
+move to the hotfix build. Locally:
+`make plone-5.2 FULL_VERSION_5.2=5.2.14.1 HOTFIX=<name>==<version>`.
+
 `legacy-release.yml` refuses a version that has no `versions.cfg`, and one that
 is an official release (listed in `mirror/official-tags.txt`, or in
 `OFFICIAL_RELEASES` in `shared/release-guard.sh`), unless the `force` input is

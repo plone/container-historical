@@ -83,12 +83,19 @@ help: ## Show this help
 	@grep -hE '^[a-zA-Z0-9_.%-]+:.*## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS=":.*## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
+# HOTFIX=<name>==<version> adds a hotfix add-on to a 4.3 - 5.2 build. The
+# image is then named after FULL_VERSION_<series> (e.g. 4.3.19.1), and the
+# build reads the versions.cfg of its first three parts (4.3.19).
+HOTFIX ?=
+plone_version = $(if $(HOTFIX),$(shell echo $(1) | cut -d. -f1-3),$(1))
+
 .PHONY: plone-%
 plone-%: ## Build the image for a series, e.g. make plone-2.1
 	@test -d $* || { echo "No directory $*/ — not implemented yet"; exit 1; }
 	$(DOCKER) build \
 		--platform $(PLATFORM) \
-		--build-arg PLONE_VERSION=$(FULL_VERSION_$*) \
+		--build-arg PLONE_VERSION=$(call plone_version,$(FULL_VERSION_$*)) \
+		--build-arg HOTFIX=$(HOTFIX) \
 		-f $*/Dockerfile \
 		-t $(IMAGE_PREFIX):$(FULL_VERSION_$*) \
 		-t $(IMAGE_PREFIX):$* \

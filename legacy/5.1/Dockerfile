@@ -61,6 +61,8 @@ RUN PYTHON_REQUIRE_SSL=1 build-python2.sh /dist/python.tgz "${PYTHON_VERSION}" /
 # ---------------------------------------------------------------------------
 FROM pybuild AS build
 ARG PLONE_VERSION
+# Optional hotfix add-on, <name>==<version>; see build-plone-release.sh.
+ARG HOTFIX=""
 ARG PIP_VERSION
 ARG SETUPTOOLS_VERSION
 ARG ZC_BUILDOUT_VERSION
