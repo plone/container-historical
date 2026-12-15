@@ -1,0 +1,170 @@
+name: legacy build series
+
+# Builds one series of the legacy image matrix under legacy/, smoke-tests it,
+# builds its -demo variant and, when asked, publishes the tags.
+#
+# Called by legacy-build.yml (every series, on pull requests and pushes) and by
+# legacy-release.yml (the point-release series, on demand). Keeping the steps in
+# one place is what stops the two from drifting.
+
+on:
+  workflow_call:
+    inputs:
+      series:
+        description: Series directory, e.g. 4.2
+        required: true
+        type: string
+      full:
+        description: Full version to build. Empty reads FULL_VERSION_<series> from legacy/Makefile.
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: Push the tags to GHCR, and to Docker Hub when its credentials are set.
+        required: true
+        type: boolean
+      extra_tags:
+        description: Plain tags to add for the full version, space separated, e.g. "5 latest".
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Pinned on purpose: deriving it from github.repository would change the
+      # published image name when the repository is renamed (see #209).
+      GHCR_IMAGE: ghcr.io/plone/plone.docker
+      DOCKERHUB_IMAGE: plone/plone
+      SERIES: ${{ inputs.series }}
+      # Secrets cannot be referenced from an `if:` condition, so the presence
+      # check is hoisted into a job-level env var and the Docker Hub steps gate
+      # on that instead. Without the credentials the job still builds, tests
+      # and pushes to GHCR - it just skips Hub rather than failing.
+      HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Resolve full version
+        id: ver
+        env:
+          REQUESTED: ${{ inputs.full }}
+        run: |
+          FULL=$(sed -n "s/^FULL_VERSION_${SERIES} := //p" legacy/Makefile)
+          test -n "${FULL}"
+          if [ -n "${REQUESTED}" ]; then
+            FULL="${REQUESTED}"
+          fi
+          echo "full=${FULL}" >> "${GITHUB_OUTPUT}"
+          echo "building ${SERIES} as ${FULL}"
+
+      # PLONE_VERSION is the Dockerfiles' build input. For the series that
+      # build from dist.plone.org it is what selects the point release; for the
+      # others the default equals the Makefile's, so passing it changes nothing.
+      - name: Build (load locally for testing)
+        uses: docker/build-push-action@v7
+        with:
+          context: legacy
+          file: legacy/${{ inputs.series }}/Dockerfile
+          platforms: linux/amd64
+          load: true
+          build-args: |
+            PLONE_VERSION=${{ steps.ver.outputs.full }}
+          tags: |
+            plone-legacy:${{ steps.ver.outputs.full }}
+            plone-legacy:${{ inputs.series }}
+          cache-from: type=gha,scope=${{ inputs.series }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.series }}
+
+      # SMOKE_CREATE_SITE=1 makes CI assert the full stretch gate: not just that
+      # Zope answers and every product loads, but that a Plone site can actually
+      # be created and renders real Plone markup. The weaker gate has already
+      # been shown to pass on an unusable image.
+      - name: Smoke test
+        working-directory: legacy
+        env:
+          FULL: ${{ steps.ver.outputs.full }}
+        run: |
+          SMOKE_CREATE_SITE=1 \
+          IMAGE=plone-legacy:${FULL} \
+          ./shared/smoke-test.sh
+
+      # `demo-image-`, not `demo-`: the base image is already in the daemon's
+      # store from the step above, and `make demo-<v>` would rebuild it against
+      # a cache this job does not share.
+      #
+      # The target pins a docker-driver builder, which is not a detail:
+      # `FROM ${BASE_IMAGE}` resolves against the DAEMON's images, and the
+      # docker-container builder that setup-buildx-action makes default here
+      # cannot read those. It reports the base image as "pull access denied"
+      # rather than as unreadable, which reads like a credentials problem.
+      #
+      # FULL_VERSION_<series> is passed on the command line so the make targets
+      # name the image this job built, not the Makefile's default.
+      - name: Build -demo variant
+        working-directory: legacy
+        env:
+          FULL: ${{ steps.ver.outputs.full }}
+        run: |
+          make demo-image-"${SERIES}" DEMO_BUILDER=default \
+            "FULL_VERSION_${SERIES}=${FULL}"
+
+      # SMOKE_EXPECT_SITE=1 asserts the site is ALREADY there on first start,
+      # with no creation step - the only check that distinguishes a correctly
+      # seeded demo image from its own base image.
+      - name: Smoke test -demo
+        working-directory: legacy
+        env:
+          FULL: ${{ steps.ver.outputs.full }}
+        run: |
+          make test-demo-"${SERIES}" "FULL_VERSION_${SERIES}=${FULL}"
+
+      - name: Login to GHCR
+        if: inputs.publish
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker Hub
+        if: inputs.publish && env.HAS_DOCKERHUB == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Four tags per series: the full version and the series, each with a
+      # -demo counterpart, plus any extra plain tags the caller names (the
+      # release workflow adds "4" for 4.3 and "5 latest" for 5.2). GHCR always;
+      # Docker Hub only when credentials are configured.
+      - name: Push
+        if: inputs.publish
+        env:
+          FULL: ${{ steps.ver.outputs.full }}
+          EXTRA_TAGS: ${{ inputs.extra_tags }}
+        run: |
+          push() {
+            docker tag "$1" "${GHCR_IMAGE}:$2"
+            docker push "${GHCR_IMAGE}:$2"
+            if [ "${HAS_DOCKERHUB}" = "true" ]; then
+              docker tag "$1" "${DOCKERHUB_IMAGE}:$2"
+              docker push "${DOCKERHUB_IMAGE}:$2"
+            fi
+          }
+          for tag in "${FULL}" "${SERIES}" "${FULL}-demo" "${SERIES}-demo"; do
+            push "plone-legacy:${tag}" "${tag}"
+          done
+          for tag in ${EXTRA_TAGS}; do
+            push "plone-legacy:${FULL}" "${tag}"
+          done
+          if [ "${HAS_DOCKERHUB}" != "true" ]; then
+            echo "::notice::DOCKERHUB_USERNAME/DOCKERHUB_TOKEN not set - pushed to GHCR only."
+          fi

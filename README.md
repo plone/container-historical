@@ -44,6 +44,10 @@ listed; earlier point releases remain in the repository and on Docker Hub.
 | 5.0.8 | 2.7 | Alpine | [`5.0/5.0.8/alpine/Dockerfile`](5.0/5.0.8/alpine/Dockerfile) | *not published* |
 | 4.3.19 | 2.7 | Debian | [`4.3/4.3.19/debian/Dockerfile`](4.3/4.3.19/debian/Dockerfile) | `4`, `4.3`, `4.3.19`, `4.3-demo`, `4.3.19-demo` |
 | 4.3.19 | 2.7 | Alpine | [`4.3/4.3.19/alpine/Dockerfile`](4.3/4.3.19/alpine/Dockerfile) | `4-alpine`, `4.3-alpine`, `4.3.19-alpine` |
+| 5.2.14 | 3.8 | Debian *(legacy, rebuilt)* | [`legacy/5.2/Dockerfile`](legacy/5.2/Dockerfile) | `latest`, `5`, `5.2`, `5.2.14`, `5.2-demo`, `5.2.14-demo` from the next point release |
+| 5.1.6 | 2.7.18 | Debian *(legacy, rebuilt)* | [`legacy/5.1/Dockerfile`](legacy/5.1/Dockerfile) | `5.1`, `5.1.6`, `5.1-demo`, `5.1.6-demo` from the next point release |
+| 5.0.8 | 2.7.18 | Debian *(legacy, rebuilt)* | [`legacy/5.0/Dockerfile`](legacy/5.0/Dockerfile) | `5.0`, `5.0.8`, `5.0-demo`, `5.0.8-demo` from the next point release |
+| 4.3.19 | 2.7.18 | Debian *(legacy, rebuilt)* | [`legacy/4.3/Dockerfile`](legacy/4.3/Dockerfile) | `4`, `4.3`, `4.3.19`, `4.3-demo`, `4.3.19-demo` from the next point release |
 | 4.2.6 | 2.7.18 | Debian *(legacy)* | [`legacy/4.2/Dockerfile`](legacy/4.2/Dockerfile) | `4.2`, `4.2.6`, `4.2-demo`, `4.2.6-demo` |
 | 4.1.6 | 2.6.9 | Debian *(legacy)* | [`legacy/4.1/Dockerfile`](legacy/4.1/Dockerfile) | `4.1`, `4.1.6`, `4.1-demo`, `4.1.6-demo` |
 | 4.0.9 | 2.6.9 | Debian *(legacy)* | [`legacy/4.0/Dockerfile`](legacy/4.0/Dockerfile) | `4.0`, `4.0.9`, `4.0-demo`, `4.0.9-demo` |
@@ -79,6 +83,15 @@ them.
 **March 2021**, and lag behind the official image. For any other 4.3 - 5.2 tag,
 prefer `plone:<tag>`.
 
+**From the next point release on, the 4.3 - 5.2 images on `plone/plone` and
+GHCR are rebuilds from [`legacy/`](legacy/README.md)**, not copies of the
+official image. They are published by the manual
+[`legacy release`](.github/workflows/legacy-release.yml) workflow, one version
+per series, and carry the `<full>`, `<series>` and `-demo` tags (plus `4` for
+4.3, and `5` and `latest` for 5.2). The official `plone:` image is not changed:
+it stays frozen at the versions listed above, and the copies already on
+`plone/plone` and GHCR stay as they are until a release replaces them.
+
 Each legacy series publishes four tags — the full version and the series, each
 with a `-demo` counterpart that ships a Plone site already created. The 4.3 -
 5.2 series have the same `-demo` counterparts, built on the official images;
@@ -92,10 +105,11 @@ Floating tags such as `5.2-alpine`, `5.2-python2` and `5.2-python37` exist on
 the official image but point at **earlier** point releases than 5.2.14 — the 5.2.14
 roll published only the Python 3.8 variant.
 
-## Legacy images (Plone 1.0 - 4.2)
+## Legacy images (Plone 1.0 - 5.2)
 
-Images for Plone releases older than 4.3 live under [`legacy/`](legacy/) and are
-built separately. They are intended for **content extraction, migration
+Images for Plone 1.0 - 5.2 live under [`legacy/`](legacy/) and are built
+separately. For 4.3 - 5.2 the point releases are rebuilt there from each
+release's `versions.cfg`, which is what the table above marks as *rebuilt*. They are intended for **content extraction, migration
 rehearsal and archaeology only** — these stacks have known, unpatched security
 issues and must never be exposed.
 

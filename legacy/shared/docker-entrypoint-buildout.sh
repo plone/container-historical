@@ -30,8 +30,10 @@ INITUSER="${INSTANCE_HOME}/parts/instance/inituser"
 # The union is created unconditionally: an unused directory costs nothing,
 # whereas branching on the era would put a version check in the one place that
 # is meant not to have any.
+#   cache/          Chameleon's template cache on 5.2 (the `cache` environment
+#                   variable the WSGI instance sets); refuses to start without it
 mkdir -p /data/filestorage /data/log /data/blobstorage /data/instance/import \
-    /data/backups /data/snapshotbackups
+    /data/backups /data/snapshotbackups /data/cache
 
 # -demo images only: install the pre-built database on first start.
 #
@@ -117,8 +119,15 @@ if [ "${WRITE_INITUSER}" = "1" ]; then
     #         (plone.recipe.zope2install builds Zope into the instance's parts)
     #   3.2+  /app/Zope-<ver>-py2.4/utilities/zpasswd.py
     #         (the template sets zope-directory, so Zope is shared, one level up)
-    ZPASSWD=$(find "$(dirname "${INSTANCE_HOME}")" -path '*/utilities/zpasswd.py' \
-        -type f 2>/dev/null | head -1)
+    #   4.8+  Zope2/utilities/zpasswd.py is a deprecation stub (it exits 0 and
+    #         writes nothing), so a Zope 4 image ships legacy/shared/
+    #         write-inituser.py beside the instance instead (5.2 only).
+    if [ -f /app/write-inituser.py ]; then
+        ZPASSWD=/app/write-inituser.py
+    else
+        ZPASSWD=$(find "$(dirname "${INSTANCE_HOME}")" -path '*/utilities/zpasswd.py' \
+            -type f 2>/dev/null | head -1)
+    fi
     if [ -z "${ZPASSWD}" ]; then
         echo "FATAL: no utilities/zpasswd.py found under $(dirname "${INSTANCE_HOME}")" >&2
         echo "       cannot write the emergency user; refusing to start." >&2

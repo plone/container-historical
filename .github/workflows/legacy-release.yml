@@ -1,0 +1,120 @@
+name: legacy release
+
+# Manual. Builds and publishes point releases of Plone 4.3, 5.0, 5.1 and 5.2
+# from legacy/, each from its dist.plone.org versions.cfg. Run it from main and
+# give one full version per series; an empty input skips that series.
+#
+# Before anything is built, legacy/shared/release-guard.sh checks every version:
+# it must be a point release of its series, have a versions.cfg published, and
+# not be an official release. The official releases' tags (mirror/official-tags.txt
+# and the list in the guard) are copies of the official images, and a rebuild must
+# not replace them. Only `force` lets such a version through.
+#
+# Tags per series: <full>, <series>, <full>-demo, <series>-demo. In addition,
+# 4.3 gets "4", and 5.2 gets "5" and "latest", which the official image tags
+# point at today. The python-suffixed tags are not published for these images.
+#
+# The build and publish steps are legacy-build-series.yml, the same ones the pull
+# request pipeline runs. Nothing is published on merge: legacy-build.yml does
+# not push these four series.
+
+on:
+  workflow_dispatch:
+    inputs:
+      plone_43:
+        description: Plone 4.3 full version to release, e.g. 4.3.20. Empty skips the series.
+        required: false
+        type: string
+        default: ""
+      plone_50:
+        description: Plone 5.0 full version to release, e.g. 5.0.9. Empty skips the series.
+        required: false
+        type: string
+        default: ""
+      plone_51:
+        description: Plone 5.1 full version to release, e.g. 5.1.7. Empty skips the series.
+        required: false
+        type: string
+        default: ""
+      plone_52:
+        description: Plone 5.2 full version to release, e.g. 5.2.15. Empty skips the series.
+        required: false
+        type: string
+        default: ""
+      force:
+        description: Build and publish even a version listed as official. Overwrites official copies; leave unset unless that is intended.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: legacy-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Check the requested versions
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Refuse to release from a branch other than main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run the release from main (got ${GITHUB_REF})."
+          exit 1
+
+      - name: Check each requested version
+        id: plan
+        env:
+          FORCE: ${{ inputs.force && '1' || '0' }}
+          REQUESTS: |
+            4.3 ${{ inputs.plone_43 }}
+            5.0 ${{ inputs.plone_50 }}
+            5.1 ${{ inputs.plone_51 }}
+            5.2 ${{ inputs.plone_52 }}
+        run: |
+          set -eu
+          matrix='[]'
+          while read -r series full; do
+            if [ -z "${full:-}" ]; then
+              echo "skipping ${series}: no version given"
+              continue
+            fi
+            case "${series}" in
+                4.3) extra="4" ;;
+                5.2) extra="5 latest" ;;
+                *) extra="" ;;
+            esac
+            sh legacy/shared/release-guard.sh "${series}" "${full}" "${FORCE}"
+            matrix=$(printf '%s' "${matrix}" | jq -c \
+                --arg s "${series}" --arg f "${full}" --arg e "${extra}" \
+                '. + [{series: $s, full: $f, extra: $e}]')
+          done <<< "${REQUESTS}"
+          if [ "${matrix}" = "[]" ]; then
+            echo "::error::No version given: fill in at least one of the inputs."
+            exit 1
+          fi
+          matrix=$(printf '%s' "${matrix}" | jq -c '{include: .}')
+          echo "matrix=${matrix}" >> "${GITHUB_OUTPUT}"
+          echo "releasing: ${matrix}"
+
+  release:
+    name: Release ${{ matrix.series }} ${{ matrix.full }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/legacy-build-series.yml
+    with:
+      series: ${{ matrix.series }}
+      full: ${{ matrix.full }}
+      publish: true
+      extra_tags: ${{ matrix.extra }}
+    secrets: inherit
