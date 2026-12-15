@@ -14,7 +14,7 @@ PLATFORM ?= linux/amd64
 # the matrix in README.md, and the ALL list in
 # ../.github/workflows/legacy-build.yml. One series lands per pull request;
 # append here as each one is ported.
-SERIES := 1.0 2.0 2.1 2.5 3.0 3.1 3.2 3.3 4.0 4.1 4.2
+SERIES := 1.0 2.0 2.1 2.5 3.0 3.1 3.2 3.3 4.0 4.1 4.2 4.3 5.0 5.1 5.2
 
 # Builder used for the -demo images, which MUST be a `docker`-driver one:
 # demo/Dockerfile's FROM reads the base image out of the local image store, and
@@ -68,6 +68,15 @@ FULL_VERSION_3.3 := 3.3.6
 FULL_VERSION_4.0 := 4.0.9
 FULL_VERSION_4.1 := 4.1.6
 FULL_VERSION_4.2 := 4.2.6
+# The four series from 4.3 are built from dist.plone.org's versions.cfg for each
+# release, so the full version is a build input: a new point release is built
+# with `make plone-4.3 FULL_VERSION_4.3=<full>`. The same override reaches the
+# smoke gates and the -demo build, which all read FULL_VERSION_<series>. The
+# defaults are the last point releases built here.
+FULL_VERSION_4.3 := 4.3.19
+FULL_VERSION_5.0 := 5.0.8
+FULL_VERSION_5.1 := 5.1.6
+FULL_VERSION_5.2 := 5.2.14
 
 .PHONY: help
 help: ## Show this help
@@ -79,6 +88,7 @@ plone-%: ## Build the image for a series, e.g. make plone-2.1
 	@test -d $* || { echo "No directory $*/ — not implemented yet"; exit 1; }
 	$(DOCKER) build \
 		--platform $(PLATFORM) \
+		--build-arg PLONE_VERSION=$(FULL_VERSION_$*) \
 		-f $*/Dockerfile \
 		-t $(IMAGE_PREFIX):$(FULL_VERSION_$*) \
 		-t $(IMAGE_PREFIX):$* \
@@ -161,9 +171,11 @@ lint: ## Lint Dockerfiles (hadolint), shell scripts (shellcheck), workflows (yam
 	@echo "shellcheck shared/*.sh"
 	@$(DOCKER) run --rm -v "$(CURDIR):/mnt:ro" koalaman/shellcheck:stable \
 		-s sh shared/*.sh
-	@echo "yaml check ../.github/workflows/legacy-build.yml"
-	@$(DOCKER) run --rm -v "$(CURDIR)/..:/data:ro" mikefarah/yq:4 \
-		-e 'true' /data/.github/workflows/legacy-build.yml >/dev/null
+	@set -e; for f in legacy-build legacy-build-series legacy-release; do \
+		echo "yaml check ../.github/workflows/$$f.yml"; \
+		$(DOCKER) run --rm -v "$(CURDIR)/..:/data:ro" mikefarah/yq:4 \
+			-e 'true' /data/.github/workflows/$$f.yml >/dev/null; \
+	done
 	@echo "lint OK"
 
 .PHONY: format

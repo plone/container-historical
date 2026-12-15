@@ -50,10 +50,10 @@ test -d "${HOME_DIR}/buildout-cache/downloads"
 # loudly on anything else.
 if [ -f "${UI}/standalone_template/buildout.cfg" ]; then
     echo "installer layout: standalone_template (3.1-era)"
-    cp -r "${UI}/standalone_template" "${INSTANCE}"
+    cp -R "${UI}/standalone_template" "${INSTANCE}"
 elif [ -d "${UI}/base_skeleton" ] && [ -f "${UI}/buildout_templates/standalone.cfg" ]; then
     echo "installer layout: base_skeleton + buildout_templates (3.2+)"
-    cp -r "${UI}/base_skeleton" "${INSTANCE}"
+    cp -R "${UI}/base_skeleton" "${INSTANCE}"
     cp "${UI}/buildout_templates/standalone.cfg" "${INSTANCE}/buildout.cfg"
 
     # [V 2026-08-20] 4.0+ splits the configuration in two: standalone.cfg opens

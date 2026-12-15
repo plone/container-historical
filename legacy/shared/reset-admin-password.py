@@ -177,7 +177,12 @@ def main():
         try:
             remove_user(acl, baked)
             print("removed the build-time user %r, superseded by %r" % (baked, user))
-        except Exception, exc:
+        except Exception:
+            # Spelled this way, not `except Exception, exc:`, because the
+            # comma form is a SyntaxError on Python 3 (the 5.2 images) and
+            # `except X as e` is refused by 2.3. sys.exc_info() is the form
+            # both accept.
+            exc = sys.exc_info()[1]
             # Never leave the documented default password working. If the user
             # cannot be removed, re-key it to the supplied password instead —
             # untidy, but it closes the hole.

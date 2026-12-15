@@ -1,4 +1,6 @@
 # Changelog
+- Build Plone 4.3, 5.0, 5.1 and 5.2 from `legacy/`, from each release's `versions.cfg` on dist.plone.org, with `-demo` variants. The point release is an input (`FULL_VERSION_<series>`), so a new release needs no change to the Dockerfiles. Publishing goes through the manual `legacy release` workflow, which refuses a version that is already an official release unless forced; pushes to main and pull requests publish nothing for these series, and the python-suffixed tags are not published. Refs #217
+  [@ericof]
 - Build the Plone 4.2 image's Python 2.7.18 with `ssl` (OpenSSL 3.0, plus the CA bundle), so Zope can send mail over STARTTLS and fetch HTTPS URLs. Mail now uses STARTTLS whenever the server offers it, and HTTPS certificates are verified. The previous `4.2` / `4.2.6` image remains available as `plone/plone@sha256:8529447c9e8b237bfb7b2729d01e02a05139500d9f65f26e50c538d47b524e59`. Refs #215
   [@ericof]
 - Add `-demo` variants of Plone 4.3, 5.0, 5.1 and 5.2 (`4.3-demo`, `5.0-demo`, `5.1-demo`, `5.2-demo` and their full-version tags), each the official image with a Plone site already created at `/Plone`. Refs #211

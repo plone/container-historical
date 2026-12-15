@@ -12,6 +12,10 @@ They exist for content extraction, migration rehearsal, and archaeology.
 
 | Dir  | Plone | Zope    | Python | Install  | JSON         | Status |
 |------|-------|---------|--------|----------|--------------|--------|
+| 5.2  | 5.2.14 | 4.8.10 | 3.8    | buildout (dist.plone.org `versions.cfg`) | stdlib `json` | **done** |
+| 5.1  | 5.1.6 | 2.13.29 | 2.7.18 | buildout (dist.plone.org `versions.cfg`) | stdlib `json` | **done** |
+| 5.0  | 5.0.8 | 2.13.26 | 2.7.18 | buildout (dist.plone.org `versions.cfg`) | stdlib `json` | **done** |
+| 4.3  | 4.3.19 | 2.13.29 | 2.7.18 | buildout (dist.plone.org `versions.cfg`) | stdlib `json` | **done** |
 | 4.2  | 4.2.6 | 2.13.21 | 2.7.18 | buildout | stdlib `json` | **done** |
 | 4.1  | 4.1.6 | 2.13.15 | 2.6.9  | buildout | stdlib `json` | **done** |
 | 4.0  | 4.0.9 | 2.12.19 | 2.6.9  | buildout | stdlib `json` | **done** |
@@ -24,7 +28,7 @@ They exist for content extraction, migration rehearsal, and archaeology.
 | 2.0  | 2.0.5 | 2.7.8   | 2.3.7  | tarball  | `simplejson` 1.9.3 (installed) | **done** |
 | 1.0  | 1.0.6 | 2.7.8   | 2.3.7  | tarball  | `simplejson` 1.9.3 (installed) | **done**, [patched](1.0/README.md#the-two-patches) |
 
-The matrix is **complete**: every series from 1.0 to 4.2 is ported. 1.0 is the
+The matrix is **complete**: every series from 1.0 to 5.2 is ported. 1.0 is the
 only image that patches upstream source, because it targets Zope 2.6 and has
 to run on 2.7.
 
@@ -63,6 +67,50 @@ modern userland (so the old toolchain never negotiates TLS), a build stage on
 `buildout-cache` bundled inside the UnifiedInstaller, because old setuptools
 cannot reach modern PyPI. It keeps `zope.conf` and `inituser` under
 `parts/instance/` and is run through `bin/instance`.
+
+## Point releases (4.3 – 5.2)
+
+The four series from 4.3 are built from each release's own
+`dist.plone.org/release/<version>/versions.cfg`, not from a UnifiedInstaller.
+New point releases do not publish one, and the official Dockerfiles that used
+one start from Debian releases that have left deb.debian.org. Each Dockerfile
+takes `PLONE_VERSION` as a build input, so a new point release needs no change
+to the Dockerfile:
+
+    make plone-5.2 FULL_VERSION_5.2=5.2.15        # build it
+    make test-5.2 FULL_VERSION_5.2=5.2.15         # smoke test it
+
+`FULL_VERSION_<series>` in the Makefile is the default; the override reaches the
+build argument, the smoke gates and the `-demo` build alike. Python is 2.7.18
+(built from source, with `ssl`) for 4.3, 5.0 and 5.1, and the official
+`python:3.8-slim-bookworm` image for 5.2. The buildout is written by
+`shared/build-plone-release.sh` from `shared/buildout-release.cfg`.
+
+### Publishing these series
+
+Pushes to `main` and pull requests build and smoke-test them, and publish
+**nothing**. The official `plone:<tag>` images stay frozen, and the copies of
+them in `plone/plone` and GHCR (see `mirror/official-tags.txt`) must not be
+overwritten by a build.
+
+A point release is published by hand, from `main`, with the manual
+**legacy release** workflow (`.github/workflows/legacy-release.yml`):
+
+    gh workflow run legacy-release.yml --repo plone/container-historical \
+        --ref main -f plone_43=4.3.20 -f plone_52=5.2.15
+
+One input per series; an empty input skips that series. The series build in
+parallel, each through the same `legacy-build-series.yml` steps the pull request
+pipeline runs, so the smoke gates and the `-demo` build are the ones CI passed.
+Each publishes `<full>`, `<series>`, `<full>-demo` and `<series>-demo`, and
+also `4` for 4.3, `5` and `latest` for 5.2. The python-suffixed tags are not
+published for these images.
+
+`legacy-release.yml` refuses a version that has no `versions.cfg`, and one that
+is an official release (listed in `mirror/official-tags.txt`, or in
+`OFFICIAL_RELEASES` in `shared/release-guard.sh`), unless the `force` input is
+set. Check the guard before a dispatch with
+`sh shared/release-guard.sh 5.2 5.2.15 0` from this directory.
 
 ## Quick start
 
