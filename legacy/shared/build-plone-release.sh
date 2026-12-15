@@ -116,7 +116,14 @@ ln -s /data "${INSTANCE}/var"
 # /data, or a container would quietly write state outside the volume.
 CONF="${INSTANCE}/parts/instance/etc/zope.conf"
 grep -q "${INSTANCE}/var/filestorage/Data.fs" "${CONF}"
-grep -q "${INSTANCE}/var/log/" "${CONF}"
+# The log is declared in zope.conf on the zope.conf instances (2.13 - 4.x). The
+# WSGI instances of Plone 5.2 write it to parts/instance/etc/wsgi.ini instead,
+# and zope.conf has no var/log entry there. Check the file that exists.
+LOG_CONF="${CONF}"
+if [ -f parts/instance/etc/wsgi.ini ]; then
+    LOG_CONF="parts/instance/etc/wsgi.ini"
+fi
+grep -q "${INSTANCE}/var/log/" "${LOG_CONF}"
 sed -nE 's#^[[:space:]]*(path|blob-dir)[[:space:]]+([^[:space:]]+).*#\2#p' "${CONF}" |
     while read -r declared; do
         case "${declared}" in

@@ -56,10 +56,25 @@ RUN pip install --no-cache-dir \
       pip==${PIP_VERSION} setuptools==${SETUPTOOLS_VERSION} \
       zc.buildout==${ZC_BUILDOUT_VERSION} wheel==${WHEEL_VERSION}
 
+# Build isolation: any package that pip builds (its own build requirements are
+# installed into a temporary environment) gets the same setuptools and wheel as
+# the buildout. A newer wheel writes normalised dist-info names (plone_restapi
+# rather than plone.restapi), and zc.buildout 3.0.1 then cannot find the dist
+# it just built. The constraints are the official 5.2.14 image's versions.
+RUN printf 'setuptools==%s\nwheel==%s\n' "${SETUPTOOLS_VERSION}" "${WHEEL_VERSION}" \
+      > /usr/local/share/build-constraints.txt
+ENV PIP_CONSTRAINT=/usr/local/share/build-constraints.txt
+
 COPY shared/build-plone-release.sh /usr/local/bin/build-plone-release.sh
 COPY shared/buildout-release.cfg /usr/local/share/buildout-release.cfg
-RUN chmod +x /usr/local/bin/build-plone-release.sh \
- && build-plone-release.sh "${PLONE_VERSION}" /app /usr/local/share/buildout-release.cfg \
+# This series' buildout: the shared template without the `scripts = zopepy` line.
+# On Python 3 that entry fails, because zopepy is not an egg entry point, and
+# buildout then exits non-zero. The entrypoint needs bin/zopepy as an
+# interpreter only, which `interpreter = zopepy` still generates.
+RUN sed '/^scripts = zopepy$/d' /usr/local/share/buildout-release.cfg \
+      > /usr/local/share/buildout-release-py3.cfg \
+ && chmod +x /usr/local/bin/build-plone-release.sh \
+ && build-plone-release.sh "${PLONE_VERSION}" /app /usr/local/share/buildout-release-py3.cfg \
       "${SETUPTOOLS_VERSION}" "${ZC_BUILDOUT_VERSION}"
 
 # ---------------------------------------------------------------------------
@@ -86,6 +101,8 @@ RUN chmod +x /docker-entrypoint.sh
 COPY --chown=plone:plone shared/upgrade-plone.py /app/upgrade-plone.py
 COPY --chown=plone:plone shared/configure-zeo.sh /app/configure-zeo.sh
 RUN chmod +x /app/configure-zeo.sh
+# Zope 4 has no working zpasswd (see the entrypoint); this writes inituser.
+COPY --chown=plone:plone shared/write-inituser.py /app/write-inituser.py
 
 ENV INSTANCE_HOME=/app/instance \
     PYTHON=/usr/local/bin/python3.8 \

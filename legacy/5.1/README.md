@@ -42,18 +42,17 @@ from source with `ssl`, then `shared/build-plone-release.sh` against
   its `zope` namespace hides the eggs' `zope.event` at run time.
 - **[V 2026-12-15]** Smoke gate with site creation passes (17048 bytes, renders
   through `++theme++barceloneta`).
-- **[V 2026-12-15] BLOCKED: the `-demo` gate fails.** `seed-demo-site.sh` inside
-  the image build creates the site and then finds the root page without
-  `++theme++barceloneta` (16405 bytes). The same script run from the host
-  against a base 5.1.6 container, with the same title and credentials, gives the
-  themed page (17048 bytes). It fails identically on a re-run, and the cause is
-  not yet isolated. `make demo-image-5.1` does not complete, so no
-  `plone-legacy:5.1-demo` is produced. Not published, and not
-  released until this is fixed.
+- **[V 2026-12-15] The `-demo` seed renders the themed page once it is reached
+  through `localhost`.** The first attempt seeded through `127.0.0.1` and the
+  root page came back unthemed (16405 bytes instead of 17048). The cause is
+  `plone.app.theming`: its `hostnameBlacklist` defaults to `127.0.0.1`, and a
+  request to that host turns Diazo off. `seed-demo-site.sh` now uses
+  `http://localhost:${PORT}`, with a comment saying why (be13363).
+- **[V 2026-12-15]** The `-demo` gate passes locally after that change.
 
 ## Smoke tests (CI gates)
 
 ```sh
 SMOKE_CREATE_SITE=1 make test-5.1
-make test-demo-5.1      # currently fails: see BLOCKED above
+make test-demo-5.1
 ```
