@@ -99,8 +99,22 @@ sed -e "s|@PLONE_VERSION@|${VERSION}|g" \
     -e "s|@ZC_BUILDOUT@|${ZC_BUILDOUT_PIN}|g" \
     "${TEMPLATE}" >"${INSTANCE}/buildout.cfg"
 if [ -n "${HOTFIX}" ]; then
+    # PyPI now publishes files under the normalized project name
+    # (products_plonehotfix20261215-1.0.tar.gz). The old setuptools of 4.3 -
+    # 5.1 cannot match that to Products.PloneHotfix20261215 and reports
+    # "Couldn't find a distribution". So fetch the sdist here and store it under
+    # the canonical name, in a find-links directory buildout reads first.
+    HOTFIX_DIST="${HOME_DIR}/buildout-cache/downloads/hotfix"
+    mkdir -p "${HOTFIX_DIST}"
+    HOTFIX_URL="$(curl -fsSL --retry 3 --retry-delay 5 \
+        "https://pypi.org/pypi/${HOTFIX_NAME}/${HOTFIX_VERSION}/json" |
+        python -c 'import json, sys; print([u["url"] for u in json.load(sys.stdin)["urls"] if u["packagetype"] == "sdist"][0])')"
+    curl -fsSL --retry 3 --retry-delay 5 \
+        -o "${HOTFIX_DIST}/${HOTFIX_NAME}-${HOTFIX_VERSION}.tar.gz" "${HOTFIX_URL}"
+    echo "hotfix sdist: ${HOTFIX_URL}"
     sed -i -e "s|@HOTFIX_EGG@|${HOTFIX_NAME}|" \
         -e "s|@HOTFIX_PIN@|${HOTFIX_NAME} = ${HOTFIX_VERSION}|" \
+        -e "s|@HOTFIX_LINKS@|${HOTFIX_DIST}|" \
         "${INSTANCE}/buildout.cfg"
 else
     sed -i -e '/@HOTFIX_/d' "${INSTANCE}/buildout.cfg"
