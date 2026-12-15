@@ -52,16 +52,16 @@ RUN apt-get update \
       libxml2-dev libxslt1-dev zlib1g-dev \
  && rm -rf /var/lib/apt/lists/*
 
+# The build tools, then the constraints for build isolation: any package that
+# pip builds (its own build requirements are installed into a temporary
+# environment) gets the same setuptools and wheel as the buildout. A newer
+# wheel writes normalised dist-info names (plone_restapi rather than
+# plone.restapi), and zc.buildout 3.0.1 then cannot find the dist it just
+# built. The constraints are the official 5.2.14 image's versions.
 RUN pip install --no-cache-dir \
       pip==${PIP_VERSION} setuptools==${SETUPTOOLS_VERSION} \
-      zc.buildout==${ZC_BUILDOUT_VERSION} wheel==${WHEEL_VERSION}
-
-# Build isolation: any package that pip builds (its own build requirements are
-# installed into a temporary environment) gets the same setuptools and wheel as
-# the buildout. A newer wheel writes normalised dist-info names (plone_restapi
-# rather than plone.restapi), and zc.buildout 3.0.1 then cannot find the dist
-# it just built. The constraints are the official 5.2.14 image's versions.
-RUN printf 'setuptools==%s\nwheel==%s\n' "${SETUPTOOLS_VERSION}" "${WHEEL_VERSION}" \
+      zc.buildout==${ZC_BUILDOUT_VERSION} wheel==${WHEEL_VERSION} \
+ && printf 'setuptools==%s\nwheel==%s\n' "${SETUPTOOLS_VERSION}" "${WHEEL_VERSION}" \
       > /usr/local/share/build-constraints.txt
 ENV PIP_CONSTRAINT=/usr/local/share/build-constraints.txt
 
